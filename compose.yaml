@@ -1,0 +1,28 @@
+name: drilling-coursework
+
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: drilling_coursework
+      POSTGRES_USER: coursework
+      POSTGRES_PASSWORD: ${COURSEWORK_DB_PASSWORD:-coursework}
+    command: ["postgres", "-c", "timezone=Asia/Yekaterinburg"]
+    ports:
+      - "127.0.0.1:55433:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./docker/01-init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+      - ./ddl:/coursework/ddl:ro
+      - ./data:/coursework/data:ro
+      - ./mart:/coursework/mart:ro
+      - ./tests:/coursework/tests:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+      start_period: 30s
+
+volumes:
+  pgdata:

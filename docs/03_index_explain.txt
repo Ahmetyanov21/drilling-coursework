@@ -1,0 +1,110 @@
+Порядок экспериментов: B-tree по дате; составной покрывающий B-tree; BRIN.
+В каждой транзакции первый план — до индекса, второй — после CREATE INDEX.
+Фактический вывод PostgreSQL:
+
+                           version                           |          measured_at          
+-------------------------------------------------------------+-------------------------------
+ PostgreSQL 12.17, compiled by Visual C++ build 1925, 64-bit | 2026-12-05 15:48:35.574204+05
+(1 row)
+
+ANALYZE
+ANALYZE
+BEGIN
+                                                   QUERY PLAN                                                    
+-----------------------------------------------------------------------------------------------------------------
+ Aggregate  (cost=159.11..159.12 rows=1 width=32) (actual time=0.763..0.763 rows=1 loops=1)
+   Buffers: shared hit=45
+   ->  Seq Scan on daily_reports  (cost=0.00..158.89 rows=85 width=6) (actual time=0.715..0.727 rows=98 loops=1)
+         Filter: ((report_date <= CURRENT_DATE) AND (report_date >= (CURRENT_DATE - 14)))
+         Rows Removed by Filter: 4964
+         Buffers: shared hit=45
+ Planning Time: 0.625 ms
+ Execution Time: 0.805 ms
+(8 rows)
+
+CREATE INDEX
+                                                               QUERY PLAN                                                               
+----------------------------------------------------------------------------------------------------------------------------------------
+ Aggregate  (cost=52.80..52.81 rows=1 width=32) (actual time=0.025..0.025 rows=1 loops=1)
+   Buffers: shared hit=4
+   ->  Bitmap Heap Scan on daily_reports  (cost=5.17..52.58 rows=86 width=6) (actual time=0.011..0.016 rows=98 loops=1)
+         Recheck Cond: ((report_date >= (CURRENT_DATE - 14)) AND (report_date <= CURRENT_DATE))
+         Heap Blocks: exact=2
+         Buffers: shared hit=4
+         ->  Bitmap Index Scan on experiment_reports_date  (cost=0.00..5.15 rows=86 width=0) (actual time=0.008..0.008 rows=98 loops=1)
+               Index Cond: ((report_date >= (CURRENT_DATE - 14)) AND (report_date <= CURRENT_DATE))
+               Buffers: shared hit=2
+ Planning Time: 1.060 ms
+ Execution Time: 0.043 ms
+(11 rows)
+
+ROLLBACK
+BEGIN
+                                                                   QUERY PLAN                                                                   
+------------------------------------------------------------------------------------------------------------------------------------------------
+ Aggregate  (cost=71.79..71.80 rows=1 width=8) (actual time=0.213..0.213 rows=1 loops=1)
+   Buffers: shared hit=22
+   InitPlan 1 (returns $0)
+     ->  Aggregate  (cost=35.89..35.90 rows=1 width=4) (actual time=0.146..0.146 rows=1 loops=1)
+           Buffers: shared hit=11
+           ->  Seq Scan on downtime_events downtime_events_1  (cost=0.00..30.91 rows=1991 width=4) (actual time=0.002..0.074 rows=1991 loops=1)
+                 Buffers: shared hit=11
+   ->  Seq Scan on downtime_events  (cost=0.00..35.89 rows=1 width=4) (actual time=0.151..0.211 rows=1 loops=1)
+         Filter: (report_id = $0)
+         Rows Removed by Filter: 1990
+         Buffers: shared hit=22
+ Planning Time: 0.075 ms
+ Execution Time: 0.228 ms
+(13 rows)
+
+CREATE INDEX
+                                                                                            QUERY PLAN                                                                                             
+---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Aggregate  (cost=8.64..8.65 rows=1 width=8) (actual time=0.063..0.063 rows=1 loops=1)
+   Buffers: shared hit=4 read=2
+   InitPlan 2 (returns $1)
+     ->  Result  (cost=0.33..0.34 rows=1 width=4) (actual time=0.054..0.054 rows=1 loops=1)
+           Buffers: shared hit=1 read=2
+           InitPlan 1 (returns $0)
+             ->  Limit  (cost=0.28..0.33 rows=1 width=4) (actual time=0.053..0.053 rows=1 loops=1)
+                   Buffers: shared hit=1 read=2
+                   ->  Index Only Scan using experiment_events_report_reason on downtime_events downtime_events_1  (cost=0.28..102.25 rows=1991 width=4) (actual time=0.052..0.052 rows=1 loops=1)
+                         Index Cond: (report_id IS NOT NULL)
+                         Heap Fetches: 1
+                         Buffers: shared hit=1 read=2
+   ->  Index Only Scan using experiment_events_report_reason on downtime_events  (cost=0.28..8.29 rows=1 width=4) (actual time=0.060..0.061 rows=1 loops=1)
+         Index Cond: (report_id = $1)
+         Heap Fetches: 1
+         Buffers: shared hit=4 read=2
+ Planning Time: 0.751 ms
+ Execution Time: 0.083 ms
+(18 rows)
+
+ROLLBACK
+BEGIN
+                                                   QUERY PLAN                                                    
+-----------------------------------------------------------------------------------------------------------------
+ Aggregate  (cost=159.11..159.12 rows=1 width=32) (actual time=0.648..0.649 rows=1 loops=1)
+   Buffers: shared hit=45
+   ->  Seq Scan on daily_reports  (cost=0.00..158.89 rows=85 width=6) (actual time=0.626..0.639 rows=98 loops=1)
+         Filter: ((report_date <= CURRENT_DATE) AND (report_date >= (CURRENT_DATE - 14)))
+         Rows Removed by Filter: 4964
+         Buffers: shared hit=45
+ Planning Time: 0.365 ms
+ Execution Time: 0.656 ms
+(8 rows)
+
+CREATE INDEX
+                                                   QUERY PLAN                                                    
+-----------------------------------------------------------------------------------------------------------------
+ Aggregate  (cost=159.11..159.12 rows=1 width=32) (actual time=0.556..0.557 rows=1 loops=1)
+   Buffers: shared hit=45
+   ->  Seq Scan on daily_reports  (cost=0.00..158.89 rows=85 width=6) (actual time=0.535..0.548 rows=98 loops=1)
+         Filter: ((report_date <= CURRENT_DATE) AND (report_date >= (CURRENT_DATE - 14)))
+         Rows Removed by Filter: 4964
+         Buffers: shared hit=45
+ Planning Time: 0.900 ms
+ Execution Time: 0.564 ms
+(8 rows)
+
+ROLLBACK
